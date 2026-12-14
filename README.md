@@ -95,23 +95,26 @@ and problem category update the ongoing incident, while resolved or closed
 incidents do not absorb later occurrences. Incident severity changes and
 lifecycle transitions are retained in the SQLite event timeline.
 
-### Test application anomaly detection
+### E-commerce test application
 
 With the backend, monitor, and dashboard running, start and register the
-loopback-only anomaly test site:
+loopback-only e-commerce demo:
 
 ```powershell
 .\.venv\Scripts\python.exe -c "from testing_website.demo_app import ANOMALY_TEST_APPLICATION_ID, get_demo_application_manager; get_demo_application_manager().ensure_application(ANOMALY_TEST_APPLICATION_ID)"
 ```
 
-Open `http://127.0.0.1:5101`, click **Prepare detector baseline**, then click
-**Inject HTTP 500 for 15 seconds**. The baseline button collects enough real
-healthy `/health` checks for the per-application model to train. The site then
-records a real failing health check, runs the detector, and shows its result.
-The injected fault affects only this local demo and clears itself after
-15 seconds (or click **Clear fault now**). In the dashboard, open **AI Anomaly
-Detection** and select **SDP E-commerce Demo** to see the saved finding. Keep
-`app/monitor.py` running for continuous monitoring.
+Open `http://127.0.0.1:5101` to browse the storefront, search products, add
+items to the bag, and check out. There is no fault-injection control in the
+storefront. During ordinary checkout, the local demo's payment-provider
+dependency occasionally returns a retryable HTTP 503; no payment is taken and
+the bag remains available to retry. The payment dependency stays unavailable
+for up to 15 seconds, and `/health` reports degraded status during that window
+so the monitor can observe the real application failure and recovery. This is
+intentionally limited to the loopback demo and does not contact a real payment
+provider. In the dashboard, open **AI Anomaly Detection** and select
+**SDP E-commerce Demo** to inspect monitoring results. Keep `app/monitor.py`
+running for continuous monitoring.
 
 Keep `app/monitor.py` running for legacy Flask monitoring and recovery. When no
 per-application recovery policy is configured, its existing guarded recovery
@@ -131,9 +134,9 @@ the verified stop, then launches recovery, so Flask may come back immediately.
 The project includes isolated e-commerce and video-streaming demo services. They
 bind only to `127.0.0.1` (ports 5101 and 5102) and are registered as platform
 owned only after their managed process and health endpoint have been verified.
-They provide product/video listing and detail routes, search/cart or streaming
-routes, and `/health`. External applications cannot be used as simulation
-targets.
+They provide product/video listing and detail routes, e-commerce
+search/cart/checkout or streaming routes, and `/health`. External applications
+cannot be used as simulation targets.
 
 Run a confirmed scenario from the repository root:
 
@@ -224,6 +227,13 @@ Manual Application Registry entry remains available.
    be monitored. Both settings default to off. When automatic registration is
    off, new sites remain pending until approved.
 
+The controlled e-commerce test store at `http://127.0.0.1:5101` is the sole
+local-origin exception. With the demo service running and discovery enabled,
+use **Register local test store** in the paired extension popup, or visit the
+store while discovery consent is enabled. The extension links the origin to
+the existing `APP-SDP-DEMO-ECOMMERCE` registration. Other loopback, private,
+and local network origins remain blocked.
+
 The extension uses `webNavigation`, `storage`, and `scripting`, plus access to
 the local Flask API at `127.0.0.1:5000`. Open-tab access and access to monitored
 website pages are optional and requested only after the user initiates a scan
@@ -310,9 +320,11 @@ external HTTP/HTTPS websites. They never receive process-monitoring or
 automatic-recovery permissions. If authorized, the existing multi-application
 monitor checks the site's origin no more often than every five minutes. These
 are unauthenticated GET requests with a five-second timeout; redirects and
-private/non-public network targets are blocked. No crawling or security
-scanning is performed. Sites that require a logged-in session may appear
-unavailable because the monitor does not use browser credentials.
+private/non-public network targets are blocked. The local e-commerce demo is
+matched to its existing platform-owned registration and is not monitored as an
+external discovered website. No crawling or security scanning is performed.
+Sites that require a logged-in session may appear unavailable because the
+monitor does not use browser credentials.
 
 Discovery can be paused or disabled from either the dashboard or extension.
 Excluded origins remain in the audit history but are not rediscovered or

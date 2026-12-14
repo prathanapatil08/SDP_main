@@ -70,6 +70,23 @@ class BrowserDiscoveryTests(unittest.TestCase):
             **settings,
         )
 
+    def register_local_demo(self):
+        return register_application(
+            name="SDP E-commerce Demo",
+            url="http://127.0.0.1:5101",
+            application_type="CONTROLLED_LOCAL_APPLICATION",
+            monitoring_enabled=True,
+            owned_by_platform=True,
+            process_monitoring_permitted=True,
+            automatic_recovery_permitted=True,
+            process_name="python.exe",
+            process_executable_path=r"C:\Python\python.exe",
+            process_working_directory=r"C:\sdp-demo",
+            endpoint_path="/health",
+            application_id="APP-SDP-DEMO-ECOMMERCE",
+            db_path=self.database,
+        )
+
     def pair(self):
         code = generate_pairing_code(self.database)
         token = pair_extension(code, EXTENSION_ORIGIN, db_path=self.database)
@@ -89,14 +106,22 @@ class BrowserDiscoveryTests(unittest.TestCase):
         origin, hostname = normalize_origin("HTTPS://WWW.Example.com:443/")
         self.assertEqual(origin, "https://www.example.com")
         self.assertEqual(hostname, "www.example.com")
+        self.assertEqual(
+            normalize_origin("http://127.0.0.1:5101/"),
+            ("http://127.0.0.1:5101", "127.0.0.1"),
+        )
 
         for value in (
             "https://example.com/products?item=1",
             "https://user:password@example.com",
             "file:///C:/private.txt",
             "http://127.0.0.1",
+            "http://127.0.0.1:8501",
+            "http://127.0.0.2:5101",
             "http://[::1]",
             "http://localhost",
+            "http://localhost:5101",
+            "https://127.0.0.1:5101",
             "https://example.com#fragment",
         ):
             with self.subTest(value=value), self.assertRaises(ValueError):
@@ -290,6 +315,39 @@ class BrowserDiscoveryTests(unittest.TestCase):
             ).fetchone()["origin"]
         self.assertEqual(stored, "https://youtube.example.test")
 
+    def test_extension_discovers_and_links_controlled_local_demo(self):
+        token = self.pair()
+        self.enable_discovery(automatic_registration=True)
+        demo_application = self.register_local_demo()
+
+        response = self.authorized_post(
+            "/api/discovery/register",
+            token,
+            {"origin": "http://127.0.0.1:5101"},
+        )
+
+        self.assertEqual(response.status_code, 200, response.json)
+        self.assertEqual(
+            response.json["application_id"],
+            demo_application["application_id"],
+        )
+        self.assertEqual(response.json["registration_status"], "existing")
+        self.assertEqual(len(list_discovered_applications(db_path=self.database)), 1)
+
+    def test_extension_cannot_register_unregistered_local_demo(self):
+        token = self.pair()
+        self.enable_discovery(automatic_registration=True)
+
+        response = self.authorized_post(
+            "/api/discovery/register",
+            token,
+            {"origin": "http://127.0.0.1:5101"},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("controlled SDP E-commerce Demo", response.json["error"])
+        self.assertEqual(list_discovered_applications(db_path=self.database), [])
+
     def test_open_tab_scan_discovers_and_counts_only_canonical_origins(self):
         token = self.pair()
         self.enable_discovery(automatic_registration=True, automatic_monitoring=True)
@@ -355,6 +413,32 @@ class BrowserDiscoveryTests(unittest.TestCase):
             [row["hostname"] for row in list_open_tabs(db_path=self.database)],
             ["public.example.test"],
         )
+
+    def test_open_tab_scan_accepts_only_the_registered_local_demo(self):
+        token = self.pair()
+        self.enable_discovery(automatic_registration=True)
+        demo_application = self.register_local_demo()
+
+        response = self.authorized_post(
+            "/api/discovery/open-tabs",
+            token,
+            {
+                "origins": [
+                    "http://127.0.0.1:5101",
+                    "http://127.0.0.1:8501",
+                ],
+            },
+        )
+
+        self.assertEqual(response.status_code, 200, response.json)
+        self.assertEqual(response.json["website_count"], 1)
+        self.assertEqual(response.json["skipped_private"], 1)
+        rows = list_discovered_applications(db_path=self.database)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["origin"], "http://127.0.0.1:5101")
+        self.assertEqual(rows[0]["application_id"], demo_application["application_id"])
+        self.assertEqual(rows[0]["registration_status"], "existing")
+        self.assertFalse(_safe_public_target("http://127.0.0.1:5101"))
 
     def test_authenticated_operator_api_actions_and_history(self):
         token = self.pair()

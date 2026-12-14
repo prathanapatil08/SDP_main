@@ -28,7 +28,7 @@
       <section class="controls">
         <h2>Currently open websites</h2>
         <button id="scan-open-tabs" class="secondary" disabled>Scan tabs in this browser profile</button>
-        <p class="hint">A scan is manual. Chrome will ask for optional tab access; only HTTP(S) site origins and tab counts are sent. Page paths and content are excluded.</p>
+        <p class="hint">A scan is manual. Chrome will ask for optional tab access; only HTTP(S) site origins and tab counts are sent. The controlled SDP test store at http://127.0.0.1:5101 is the only local-site exception; other local/private sites are skipped. Page paths and content are excluded.</p>
       </section>
 
       <section class="controls">
@@ -39,6 +39,12 @@
           <button id="disable" class="quiet">Disable</button>
         </div>
         <p class="hint">Discovery also must be enabled in the SDP dashboard.</p>
+      </section>
+
+      <section class="controls">
+        <h2>Local test store</h2>
+        <button id="register-local-demo" class="secondary" disabled>Register local test store</button>
+        <p class="hint">Registers only the controlled SDP e-commerce demo at http://127.0.0.1:5101. It does not scan your tabs or request tab access.</p>
       </section>
 
       <section class="controls">

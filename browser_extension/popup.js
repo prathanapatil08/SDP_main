@@ -22,6 +22,7 @@ const saveAutonomousSettingsButton = document.getElementById("save-autonomous-se
 const triggerAutonomousOptimizationButton = document.getElementById("trigger-autonomous-optimization");
 const autonomousOptimizerStatus = document.getElementById("autonomous-optimizer-status");
 const scanOpenTabsButton = document.getElementById("scan-open-tabs");
+const registerLocalDemoButton = document.getElementById("register-local-demo");
 const tabMonitorPermission = document.getElementById("tab-monitor-permission");
 const tabMonitorList = document.getElementById("tab-monitor-list");
 const tabMonitorMessage = document.getElementById("tab-monitor-message");
@@ -405,6 +406,7 @@ async function refreshStatus() {
     backendStatus.textContent = "Not paired";
     enablePageMetricsButton.disabled = true;
     scanOpenTabsButton.disabled = true;
+    registerLocalDemoButton.disabled = true;
     await refreshBrowserOptimizerStatus(null);
     return;
   }
@@ -415,6 +417,8 @@ async function refreshStatus() {
       status.mode === "paused" ? "Connected · discovery paused" :
       "Connected · discovery disabled";
     scanOpenTabsButton.disabled =
+      consent !== "enabled" || status.mode !== "enabled";
+    registerLocalDemoButton.disabled =
       consent !== "enabled" || status.mode !== "enabled";
     await refreshBrowserOptimizerStatus(token);
     const response = await fetch(`${API_BASE}/applications`, {
@@ -445,6 +449,7 @@ async function refreshStatus() {
     availablePageMetricOrigins = [];
     enablePageMetricsButton.disabled = true;
     scanOpenTabsButton.disabled = true;
+    registerLocalDemoButton.disabled = true;
     message.textContent = errorMessage;
   }
 }
@@ -470,6 +475,43 @@ async function setConsent(value) {
 document.getElementById("enable").addEventListener("click", () => setConsent("enabled"));
 document.getElementById("pause").addEventListener("click", () => setConsent("paused"));
 document.getElementById("disable").addEventListener("click", () => setConsent("disabled"));
+
+registerLocalDemoButton.addEventListener("click", async () => {
+  message.textContent = "";
+  registerLocalDemoButton.disabled = true;
+  try {
+    const { token } = await chrome.storage.local.get("token");
+    if (!token) {
+      throw new Error("Pair the extension with the local SDP backend first.");
+    }
+    const response = await fetch(`${API_BASE}/register`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        origin: "http://127.0.0.1:5101",
+        source: "browser_extension",
+      }),
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(result.error || `Backend returned HTTP ${response.status}.`);
+    }
+    const registrationStatus = result.registration_status || "registered";
+    await chrome.storage.local.set({ lastDiscoveryStatus: registrationStatus });
+    lastResult.textContent = registrationStatus;
+    message.textContent = result.application_id
+      ? `Local test store linked to ${result.application_id}.`
+      : `Local test store ${registrationStatus}.`;
+  } catch (error) {
+    message.textContent =
+      error instanceof Error ? error.message : "Could not register the local test store.";
+  } finally {
+    await refreshStatus();
+  }
+});
 
 scanOpenTabsButton.addEventListener("click", async () => {
   message.textContent = "";

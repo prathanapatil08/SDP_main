@@ -2,10 +2,12 @@ import argparse
 import gc
 import logging
 import os
+import random
 import sqlite3
 import subprocess
 import threading
 import time
+import uuid
 from contextlib import closing
 from pathlib import Path
 from urllib.error import URLError
@@ -40,6 +42,7 @@ DEMO_APPLICATIONS = {
             "/products/2",
             "/search",
             "/cart",
+            "/checkout",
             "/worker",
         ),
     },
@@ -62,115 +65,189 @@ DEMO_SCRIPT = Path(__file__).resolve()
 DEMO_RUNTIME_ROOT = BASE_DIR / "data" / "demo_services"
 ANOMALY_TEST_APPLICATION_ID = "APP-SDP-DEMO-ECOMMERCE"
 
-ANOMALY_TEST_SITE = """<!doctype html>
+ECOMMERCE_SITE = """<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SDP Anomaly Test Site</title>
+  <meta name="theme-color" content="#f8f7f4">
+  <title>Northstar Supply | Everyday gear, thoughtfully chosen</title>
   <style>
-    :root { color-scheme: light; font-family: Inter, Segoe UI, sans-serif; color: #17243a; background: #f3f6fb; }
+    :root { color-scheme: light; font-family: Inter, "Segoe UI", sans-serif; color: #20271f; background: #f8f7f4; font-synthesis: none; }
     * { box-sizing: border-box; }
-    body { margin: 0; padding: 36px 18px; }
-    main { max-width: 760px; margin: auto; }
-    header, section { background: #fff; border: 1px solid #e3e9f2; border-radius: 16px; padding: 22px; margin-bottom: 16px; box-shadow: 0 8px 26px #1c31500a; }
-    h1 { margin: 0 0 8px; font-size: 25px; }
-    h2 { margin: 0 0 8px; font-size: 17px; }
-    p { color: #627189; line-height: 1.55; }
-    .tag { display: inline-block; border-radius: 20px; padding: 5px 10px; background: #e8f7ef; color: #16834b; font-size: 12px; font-weight: 700; }
-    .buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
-    button { border: 0; border-radius: 9px; padding: 11px 14px; cursor: pointer; color: #fff; background: #2874d0; font-weight: 700; }
-    button.danger { background: #dc4651; }
-    button.neutral { background: #e9eef6; color: #273951; }
-    button:disabled { opacity: .6; cursor: wait; }
-    #result { white-space: pre-wrap; min-height: 44px; margin-top: 14px; padding: 12px; border-radius: 9px; background: #f5f7fb; color: #34445a; font: 13px/1.5 Consolas, monospace; }
-    code { background: #eef2f8; padding: 2px 5px; border-radius: 4px; }
-    .warning { border-left: 4px solid #f39b2f; padding-left: 12px; }
+    body { margin: 0; }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    .announcement { background: #24352c; color: #fff; text-align: center; padding: 10px 16px; font-size: 12px; letter-spacing: .04em; }
+    .topbar { height: 76px; padding: 0 max(5vw, 24px); display: flex; align-items: center; justify-content: space-between; gap: 24px; background: #fff; border-bottom: 1px solid #eeece6; }
+    .brand { color: #24352c; text-decoration: none; font-family: Georgia, serif; font-size: 25px; font-weight: 700; letter-spacing: -.06em; white-space: nowrap; }
+    .search { width: min(390px, 42vw); position: relative; }
+    .search input { width: 100%; border: 1px solid #e5e3dd; border-radius: 999px; background: #f8f7f4; padding: 12px 44px 12px 18px; outline: none; }
+    .search input:focus { border-color: #708475; box-shadow: 0 0 0 3px #70847522; }
+    .search button { position: absolute; right: 6px; top: 5px; border: 0; background: transparent; padding: 7px 10px; color: #536158; }
+    .cart-link { border: 1px solid #dcded7; background: #fff; border-radius: 999px; padding: 10px 16px; color: #29372e; font-weight: 600; white-space: nowrap; }
+    .cart-count { color: #78867b; margin-left: 5px; }
+    main { max-width: 1240px; padding: 0 28px 64px; margin: auto; }
+    .hero { display: grid; grid-template-columns: 1.05fr .95fr; min-height: 355px; background: #e9ede5; border-radius: 4px; overflow: hidden; margin: 28px 0 54px; }
+    .hero-copy { padding: clamp(32px, 6vw, 72px); display: flex; flex-direction: column; justify-content: center; align-items: flex-start; }
+    .eyebrow { color: #6a796b; font-size: 11px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+    h1 { max-width: 450px; margin: 16px 0 14px; font: 400 clamp(36px, 5vw, 58px)/1.04 Georgia, serif; letter-spacing: -.045em; }
+    .hero-copy p { max-width: 390px; margin: 0; color: #647064; font-size: 15px; line-height: 1.7; }
+    .hero-art { display: grid; place-items: center; min-height: 260px; overflow: hidden; background: radial-gradient(ellipse at 50% 70%, #a9b5a2 0 28%, transparent 28.5%), linear-gradient(140deg, #dce3d8, #c8d3c7); }
+    .hero-art span { font-size: clamp(96px, 16vw, 180px); filter: drop-shadow(0 18px 14px #25352828); transform: rotate(-12deg); }
+    .section-heading { display: flex; justify-content: space-between; align-items: end; gap: 18px; margin-bottom: 22px; }
+    h2 { margin: 5px 0 0; font: 400 34px/1.15 Georgia, serif; letter-spacing: -.035em; }
+    .section-heading p { color: #798077; font-size: 13px; margin: 0 0 3px; }
+    .notice { display: none; margin: 0 0 20px; padding: 13px 16px; border-radius: 4px; font-size: 14px; line-height: 1.5; }
+    .notice.visible { display: block; }
+    .notice.error { color: #8d342b; background: #f9eae7; border: 1px solid #edcec8; }
+    .notice.success { color: #315940; background: #e9f2e9; border: 1px solid #d2e3d3; }
+    .products { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
+    .product { min-width: 0; }
+    .product-art { min-height: 220px; display: grid; place-items: center; position: relative; overflow: hidden; background: var(--product-bg, #e8e9e3); }
+    .product-art::after { content: ""; position: absolute; width: 62%; height: 20%; left: 19%; bottom: 11%; border-radius: 50%; background: #26322918; filter: blur(13px); }
+    .product-art span { position: relative; z-index: 1; font-size: 76px; filter: drop-shadow(0 10px 8px #1c2b201a); transition: transform .25s ease; }
+    .product:hover .product-art span { transform: translateY(-4px) scale(1.04); }
+    .product-info { display: flex; justify-content: space-between; gap: 12px; padding: 13px 1px 9px; }
+    .product-name { margin: 0; font-size: 14px; font-weight: 600; }
+    .product-category { margin: 5px 0 0; color: #82867e; font-size: 12px; }
+    .price { color: #35463a; font-size: 14px; font-weight: 650; white-space: nowrap; }
+    .add-button { width: 100%; border: 1px solid #c9cfc5; background: transparent; padding: 10px; color: #35463a; font-size: 12px; font-weight: 650; transition: background .2s, color .2s; }
+    .add-button:hover { background: #26372d; border-color: #26372d; color: white; }
+    .empty { grid-column: 1 / -1; color: #777e74; padding: 36px 0; text-align: center; }
+    .cart-section { margin-top: 70px; padding: 28px; background: #fff; border: 1px solid #eeece6; }
+    .cart-section h2 { font-size: 28px; }
+    .cart-items { margin: 16px 0; border-top: 1px solid #eeece6; }
+    .cart-row { display: flex; justify-content: space-between; gap: 12px; padding: 15px 0; border-bottom: 1px solid #eeece6; font-size: 14px; }
+    .cart-row small { color: #7d827a; }
+    .cart-summary { display: flex; justify-content: space-between; margin: 18px 0; font-weight: 650; }
+    .checkout { border: 0; background: #29392f; color: #fff; padding: 13px 22px; font-size: 13px; font-weight: 650; }
+    .checkout:hover { background: #3e5747; }
+    .checkout:disabled { opacity: .55; cursor: wait; }
+    footer { border-top: 1px solid #e9e7e1; padding: 24px max(5vw, 24px); color: #81847d; font-size: 12px; }
+    @media (max-width: 850px) { .products { grid-template-columns: repeat(2, minmax(0, 1fr)); } .product-art { min-height: 190px; } .hero { grid-template-columns: 1fr .8fr; } }
+    @media (max-width: 560px) { .topbar { height: auto; padding: 18px; flex-wrap: wrap; gap: 14px; } .brand { font-size: 23px; } .search { order: 3; width: 100%; } main { padding: 0 16px 44px; } .hero { grid-template-columns: 1fr; margin: 18px 0 40px; } .hero-art { min-height: 170px; } .hero-art span { font-size: 112px; } .section-heading { align-items: start; flex-direction: column; } .products { gap: 20px 12px; } .product-art { min-height: 150px; } .product-art span { font-size: 58px; } .cart-section { margin-top: 48px; padding: 20px; } }
   </style>
 </head>
 <body>
+<div class="announcement">COMPLIMENTARY SHIPPING ON ORDERS OVER $75</div>
+<header class="topbar">
+  <a class="brand" href="/">northstar supply</a>
+  <form class="search" id="search-form" role="search">
+    <input id="search-input" type="search" placeholder="Search the collection" aria-label="Search products">
+    <button type="submit" aria-label="Search">⌕</button>
+  </form>
+  <button class="cart-link" type="button" onclick="document.getElementById('cart').scrollIntoView({behavior:'smooth'})">Your bag <span class="cart-count" id="cart-count">0</span></button>
+</header>
 <main>
-  <header>
-    <span class="tag">LOCAL TEST SERVICE · PORT 5101</span>
-    <h1>SDP Anomaly Test Site</h1>
-    <p>This controlled e-commerce demo is registered with the SDP monitor. Use it to train the detector, inject a temporary fault, and watch the dashboard.</p>
-    <p class="warning"><strong>Safe test:</strong> faults affect only this local demo's <code>/health</code> endpoint and expire automatically. They do not affect external services.</p>
-    <div class="buttons">
-      <button id="baseline" onclick="prepareBaseline()">Prepare detector baseline</button>
-      <button id="inject" class="danger" onclick="injectHttpError()" disabled>Inject HTTP 500 for 15 seconds</button>
-      <button id="clear" class="neutral" onclick="clearFault()" disabled>Clear fault now</button>
-      <button id="health" class="neutral" onclick="checkHealth()">Check health</button>
+  <section class="hero">
+    <div class="hero-copy">
+      <span class="eyebrow">Good things, made useful</span>
+      <h1>Make room for the everyday.</h1>
+      <p>Considered essentials for your desk, your downtime, and everywhere in between.</p>
     </div>
-    <div id="result" role="status" aria-live="polite">Ready. Prepare the detector baseline before injecting a fault.</div>
-  </header>
-  <section>
-    <h2>How to verify detection</h2>
-    <p>1. Click <strong>Prepare detector baseline</strong>. It records up to 100 real, healthy local checks so the application-specific model can train.</p>
-    <p>2. Click <strong>Inject HTTP 500</strong>. The site immediately records a real health check and runs the trained detector; the fault affects only <code>/health</code> and self-clears after 15 seconds.</p>
-    <p>3. Open the SDP dashboard at <code>http://127.0.0.1:8501</code> and choose <strong>AI Anomaly Detection</strong>. Find <strong>SDP E-commerce Demo</strong>. Refresh may take up to 15 seconds.</p>
-    <p>For cleanup, click <strong>Clear fault now</strong>. The detector needs enough healthy baseline samples first; without them it reports insufficient data instead of claiming an anomaly.</p>
+    <div class="hero-art" aria-hidden="true"><span>🎧</span></div>
+  </section>
+  <section aria-labelledby="collection-title">
+    <div class="section-heading">
+      <div><span class="eyebrow">The Northstar edit</span><h2 id="collection-title">Everyday favorites</h2></div>
+      <p>Thoughtful design. No fuss.</p>
+    </div>
+    <div id="notice" class="notice" role="status" aria-live="polite"></div>
+    <div id="products" class="products" aria-live="polite"><p class="empty">Loading the collection…</p></div>
+  </section>
+  <section class="cart-section" id="cart" aria-labelledby="cart-title">
+    <span class="eyebrow">Ready when you are</span><h2 id="cart-title">Your bag</h2>
+    <div id="cart-items" class="cart-items"></div>
+    <div class="cart-summary"><span>Subtotal</span><span id="subtotal">$0.00</span></div>
+    <button id="checkout" class="checkout" type="button" onclick="checkout()">Continue to checkout</button>
   </section>
 </main>
+<footer>Northstar Supply · A local demonstration storefront. Orders are not charged or shipped.</footer>
 <script>
-const resultBox = document.getElementById("result");
-async function requestJson(url, options = {}) {
-  const response = await fetch(url, { ...options, headers: { "Content-Type": "application/json", ...(options.headers || {}) } });
+const productsElement = document.getElementById("products");
+const cartItemsElement = document.getElementById("cart-items");
+const noticeElement = document.getElementById("notice");
+const icons = { 1: "🎧", 2: "⌨️", 3: "☕", 4: "🎒" };
+const backgrounds = { 1: "#e5e9e2", 2: "#e7e1d9", 3: "#eee6d8", 4: "#dce5e3" };
+let products = [];
+let cart = JSON.parse(localStorage.getItem("northstar-cart") || "{}");
+function money(value) { return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value); }
+function showNotice(message, type) {
+  noticeElement.textContent = message;
+  noticeElement.className = `notice visible ${type}`;
+}
+async function requestJson(url, options) {
+  const response = await fetch(url, options);
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || `Request failed with HTTP ${response.status}`);
+  if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
   return data;
 }
-async function runAction(buttonId, action) {
-  const button = document.getElementById(buttonId);
+function renderProducts(items) {
+  products = items;
+  productsElement.innerHTML = items.length ? items.map(product => `
+    <article class="product">
+      <div class="product-art" style="--product-bg:${backgrounds[product.id] || "#e8e9e3"}" aria-hidden="true"><span>${icons[product.id] || "✦"}</span></div>
+      <div class="product-info"><div><p class="product-name">${product.name}</p><p class="product-category">${product.category}</p></div><span class="price">${money(product.price)}</span></div>
+      <button class="add-button" type="button" onclick="addToCart(${product.id})">Add to bag</button>
+    </article>`).join("") : '<p class="empty">No items found. Try another search.</p>';
+}
+function renderCart() {
+  const entries = Object.entries(cart).map(([id, quantity]) => ({ product: products.find(item => item.id === Number(id)), quantity })).filter(item => item.product);
+  cartItemsElement.innerHTML = entries.length ? entries.map(({ product, quantity }) => `
+    <div class="cart-row"><span>${product.name} <small>× ${quantity}</small></span><span>${money(product.price * quantity)}</span></div>`).join("") : '<p class="empty">Your bag is waiting for something good.</p>';
+  const count = entries.reduce((sum, item) => sum + item.quantity, 0);
+  const total = entries.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+  document.getElementById("cart-count").textContent = count;
+  document.getElementById("subtotal").textContent = money(total);
+  document.getElementById("checkout").disabled = count === 0;
+  localStorage.setItem("northstar-cart", JSON.stringify(cart));
+}
+function addToCart(id) {
+  cart[id] = Math.min((cart[id] || 0) + 1, 10);
+  renderCart();
+  showNotice("Added to your bag. A good choice.", "success");
+}
+async function searchProducts(event) {
+  event.preventDefault();
+  const query = document.getElementById("search-input").value.trim();
+  try {
+    const data = await requestJson(`/search?q=${encodeURIComponent(query)}`);
+    renderProducts(data.products);
+    noticeElement.className = "notice";
+  } catch (error) {
+    showNotice(`We couldn't load search results. ${error.message} Please try again.`, "error");
+  }
+}
+async function checkout() {
+  const button = document.getElementById("checkout");
   button.disabled = true;
+  button.textContent = "Processing your order…";
   try {
-    resultBox.textContent = JSON.stringify(await action(), null, 2);
-  } catch (error) {
-    resultBox.textContent = `Error: ${error.message}`;
-  } finally {
-    await refreshStatus();
-  }
-}
-async function refreshStatus(showMessage = false) {
-  try {
-    const status = await requestJson("/__test__/status");
-    const active = Object.keys(status.active_faults).length > 0;
-    document.getElementById("inject").disabled = !status.model_ready || active;
-    document.getElementById("clear").disabled = !active;
-    document.getElementById("baseline").disabled = active;
-    if (showMessage) {
-      resultBox.textContent = status.model_ready
-        ? `Detector ready: ${status.samples_available} healthy baseline samples.`
-        : `Baseline needed: ${status.samples_available}/${status.minimum_samples} real samples.`;
-    }
-  } catch (error) {
-    document.getElementById("inject").disabled = true;
-    if (showMessage) resultBox.textContent = `Status unavailable: ${error.message}`;
-  }
-}
-function prepareBaseline() {
-  runAction("baseline", () => requestJson("/__test__/baseline", { method: "POST" }));
-}
-function injectHttpError() {
-  runAction("inject", async () => {
-    const fault = await requestJson("/__simulation__/faults", {
+    const order = await requestJson("/checkout", {
       method: "POST",
-      body: JSON.stringify({ scenario: "http_errors", configuration: { duration_seconds: 15, endpoint: "/health" } })
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items: Object.entries(cart).map(([product_id, quantity]) => ({ product_id: Number(product_id), quantity })) })
     });
-    const detection = await requestJson("/__test__/detect", { method: "POST" });
-    return { fault, detection };
-  });
+    cart = {};
+    renderCart();
+    showNotice(`Order ${order.order_id} is confirmed. Your demo total is ${money(order.total)}.`, "success");
+  } catch (error) {
+    showNotice(`${error.message} Your bag is safe. Please try checkout again in a moment.`, "error");
+  } finally {
+    button.textContent = "Continue to checkout";
+    button.disabled = Object.keys(cart).length === 0;
+  }
 }
-function clearFault() {
-  runAction("clear", () => requestJson("/__simulation__/faults", { method: "DELETE" }));
-}
-function checkHealth() {
-  runAction("health", async () => {
-    const response = await fetch("/health");
-    return { http_status: response.status, ...(await response.json()) };
-  });
-}
-refreshStatus(true);
-setInterval(() => refreshStatus(), 3000);
+document.getElementById("search-form").addEventListener("submit", searchProducts);
+requestJson("/products").then(data => {
+  renderProducts(data.products);
+  renderCart();
+}).catch(error => {
+  productsElement.innerHTML = '<p class="empty">The collection is temporarily unavailable. Please refresh to try again.</p>';
+  showNotice(`We couldn't load the collection. ${error.message}`, "error");
+});
+renderCart();
 </script>
 </body>
 </html>"""
@@ -433,8 +510,10 @@ class FaultState:
 
 
 PRODUCTS = [
-    {"id": 1, "name": "Demo headphones", "price": 49.99, "stock": 12},
-    {"id": 2, "name": "Demo keyboard", "price": 79.99, "stock": 8},
+    {"id": 1, "name": "Studio wireless headphones", "price": 89.00, "stock": 12, "category": "Audio"},
+    {"id": 2, "name": "Mechanical desk keyboard", "price": 109.00, "stock": 8, "category": "Workspace"},
+    {"id": 3, "name": "Stoneware travel mug", "price": 32.00, "stock": 18, "category": "On the go"},
+    {"id": 4, "name": "Everyday canvas backpack", "price": 74.00, "stock": 6, "category": "Bags"},
 ]
 VIDEOS = [
     {"id": 1, "title": "AIOps overview", "duration_seconds": 180},
@@ -453,6 +532,8 @@ def create_demo_app(service):
         raise ValueError("service must be ecommerce or streaming.")
     app = Flask(f"sdp_{service}_demo")
     faults = FaultState()
+    payment_provider_state = {"unavailable_until": 0.0}
+    payment_provider_lock = threading.Lock()
     app.config["SIMULATION_STATE"] = faults
 
     @app.before_request
@@ -477,8 +558,8 @@ def create_demo_app(service):
 
     if service == "ecommerce":
         @app.get("/")
-        def anomaly_test_site():
-            return app.response_class(ANOMALY_TEST_SITE, mimetype="text/html")
+        def ecommerce_site():
+            return app.response_class(ECOMMERCE_SITE, mimetype="text/html")
 
         @app.get("/__test__/status")
         def anomaly_test_status():
@@ -627,6 +708,17 @@ def create_demo_app(service):
         _simulate_database_operation(faults, "/health")
         if faults.active_faults().get("worker_failure"):
             return jsonify({"status": "degraded", "service": service}), 503
+        if service == "ecommerce":
+            with payment_provider_lock:
+                payment_provider_unavailable = (
+                    time.monotonic() < payment_provider_state["unavailable_until"]
+                )
+            if payment_provider_unavailable:
+                return jsonify({
+                    "status": "degraded",
+                    "service": service,
+                    "dependency": "payment_provider",
+                }), 503
         return jsonify({"status": "healthy", "service": service}), 200
 
     @app.get("/worker")
@@ -658,6 +750,68 @@ def create_demo_app(service):
                 item for item in PRODUCTS if query in item["name"].casefold()
             ]
             return jsonify({"query": query, "products": matches})
+
+        @app.post("/checkout")
+        def checkout():
+            _simulate_database_operation(faults, "/checkout")
+            payload = request.get_json(silent=True)
+            items = payload.get("items") if isinstance(payload, dict) else None
+            if not isinstance(items, list) or not items:
+                return jsonify({"error": "Your bag is empty or could not be read."}), 400
+
+            total = 0
+            for item in items:
+                if not isinstance(item, dict):
+                    return jsonify({"error": "Your bag contains an invalid item."}), 400
+                product_id = item.get("product_id")
+                quantity = item.get("quantity")
+                if (
+                    isinstance(product_id, bool)
+                    or not isinstance(product_id, int)
+                    or isinstance(quantity, bool)
+                    or not isinstance(quantity, int)
+                    or not 1 <= quantity <= 10
+                ):
+                    return jsonify({"error": "Please check the quantities in your bag."}), 400
+                product = next(
+                    (product for product in PRODUCTS if product["id"] == product_id),
+                    None,
+                )
+                if product is None:
+                    return jsonify({"error": "One of the items in your bag is no longer available."}), 400
+                if quantity > product["stock"]:
+                    return jsonify({
+                        "error": f"Only {product['stock']} of {product['name']} are currently available."
+                    }), 409
+                total += product["price"] * quantity
+
+            def payment_provider_error():
+                return jsonify({
+                    "error": "Our payment partner is temporarily unavailable. No payment was taken.",
+                    "error_code": "PAYMENT_PROVIDER_TIMEOUT",
+                    "retryable": True,
+                }), 503
+
+            with payment_provider_lock:
+                payment_provider_unavailable = (
+                    time.monotonic() < payment_provider_state["unavailable_until"]
+                )
+            if payment_provider_unavailable:
+                return payment_provider_error()
+
+            if random.random() < 0.12:
+                with payment_provider_lock:
+                    payment_provider_state["unavailable_until"] = (
+                        time.monotonic() + 15
+                    )
+                LOGGER.warning("Demo payment provider timed out while processing checkout.")
+                return payment_provider_error()
+
+            return jsonify({
+                "order_id": f"NS-{uuid.uuid4().hex[:8].upper()}",
+                "total": round(total, 2),
+                "currency": "USD",
+            }), 201
 
         @app.get("/cart")
         def cart():

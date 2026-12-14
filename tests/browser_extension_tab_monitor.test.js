@@ -148,6 +148,37 @@ test("tab state stores only origins and requires all discard conditions", () => 
   );
 });
 
+test("browser discovery submits the controlled local demo origin without page details", async () => {
+  const requests = [];
+  const { context, storedValues } = loadBackground(
+    [],
+    { consent: "enabled", token: "paired-token" },
+    new Map(),
+    async (url, options) => {
+      requests.push({ url, options });
+      return {
+        ok: true,
+        async json() {
+          return { registration_status: "existing" };
+        },
+      };
+    },
+  );
+
+  await vm.runInContext(
+    'submitOrigin("http://127.0.0.1:5101/products?private=value")',
+    context,
+  );
+
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, "http://127.0.0.1:5000/api/discovery/register");
+  assert.equal(
+    JSON.parse(requests[0].options.body).origin,
+    "http://127.0.0.1:5101",
+  );
+  assert.equal(storedValues.lastDiscoveryStatus, "existing");
+});
+
 test("tab and origin protections are persisted in extension storage", async () => {
   const { context, storedValues } = loadBackground([]);
   await vm.runInContext(

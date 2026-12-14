@@ -50,20 +50,70 @@ class ControlledSimulationTests(unittest.TestCase):
             db_path=self.db_path,
         )
 
-    def test_anomaly_test_site_exposes_controls_only_to_loopback(self):
+    def test_ecommerce_site_is_a_storefront_without_fault_controls(self):
         client = create_demo_app("ecommerce").test_client()
 
         page = client.get("/")
         self.assertEqual(page.status_code, 200)
-        self.assertIn(b"SDP Anomaly Test Site", page.data)
-        self.assertIn(b"Prepare detector baseline", page.data)
-        self.assertIn(b"Inject HTTP 500 for 15 seconds", page.data)
+        self.assertIn(b"northstar supply", page.data)
+        self.assertIn(b"Everyday favorites", page.data)
+        self.assertIn(b"Add to bag", page.data)
+        self.assertNotIn(b"Inject HTTP", page.data)
+        self.assertNotIn(b"Prepare detector baseline", page.data)
 
         remote_status = client.get(
             "/__test__/status",
             environ_base={"REMOTE_ADDR": "192.0.2.10"},
         )
         self.assertEqual(remote_status.status_code, 403)
+
+    def test_checkout_surfaces_transient_payment_failure_and_recovers(self):
+        app = create_demo_app("ecommerce")
+        client = app.test_client()
+        payload = {"items": [{"product_id": 1, "quantity": 2}]}
+
+        with patch("testing_website.demo_app.random.random", return_value=0.99):
+            completed = client.post("/checkout", json=payload)
+
+        self.assertEqual(completed.status_code, 201)
+        self.assertEqual(completed.get_json()["total"], 178.0)
+        self.assertTrue(completed.get_json()["order_id"].startswith("NS-"))
+
+        with patch("testing_website.demo_app.random.random", return_value=0.0):
+            failed = client.post("/checkout", json=payload)
+
+        self.assertEqual(failed.status_code, 503)
+        self.assertEqual(
+            failed.get_json()["error_code"],
+            "PAYMENT_PROVIDER_TIMEOUT",
+        )
+        self.assertTrue(failed.get_json()["retryable"])
+        self.assertEqual(client.get("/health").status_code, 503)
+
+        with (
+            patch("testing_website.demo_app.random.random", return_value=0.99),
+            patch(
+                "testing_website.demo_app.time.monotonic",
+                return_value=time.monotonic() + 16,
+            ),
+        ):
+            recovered = client.post("/checkout", json=payload)
+            health = client.get("/health")
+
+        self.assertEqual(recovered.status_code, 201)
+        self.assertEqual(health.status_code, 200)
+
+    def test_checkout_rejects_empty_or_invalid_bags(self):
+        client = create_demo_app("ecommerce").test_client()
+
+        self.assertEqual(client.post("/checkout", json={"items": []}).status_code, 400)
+        self.assertEqual(
+            client.post(
+                "/checkout",
+                json={"items": [{"product_id": 2, "quantity": 9}]},
+            ).status_code,
+            409,
+        )
 
     def test_test_site_runs_detector_on_the_injected_health_check(self):
         app = create_demo_app("ecommerce")

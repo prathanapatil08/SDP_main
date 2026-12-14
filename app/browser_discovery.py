@@ -39,6 +39,8 @@ REQUEST_WINDOW_SECONDS = 60
 PAIRING_LIMIT = 5
 PAIRING_WINDOW_SECONDS = 300
 MAX_OPEN_TABS = 1000
+CONTROLLED_LOCAL_DEMO_ORIGIN = "http://127.0.0.1:5101"
+CONTROLLED_LOCAL_DEMO_APPLICATION_ID = "APP-SDP-DEMO-ECOMMERCE"
 _EXTENSION_ORIGIN = re.compile(r"^chrome-extension://([a-p]{32})$")
 _rate_lock = threading.Lock()
 _rate_hits = defaultdict(deque)
@@ -120,7 +122,12 @@ def normalize_origin(value):
             raise ValueError("Local-only hostnames cannot be discovered.")
         host_for_origin = hostname
     else:
-        if not address.is_global:
+        allowed_local_demo = (
+            scheme == "http"
+            and address == ipaddress.ip_address("127.0.0.1")
+            and port == 5101
+        )
+        if not address.is_global and not allowed_local_demo:
             raise ValueError("Private and non-public IP addresses cannot be discovered.")
         host_for_origin = f"[{address.compressed}]" if address.version == 6 else str(address)
 
@@ -332,6 +339,22 @@ def discover_website(origin, discovery_source="browser_extension", db_path=None)
     settings = _settings(db_path)
     if settings["mode"] != "enabled":
         raise DiscoveryDisabledError("Browser discovery is not enabled.")
+    if origin == CONTROLLED_LOCAL_DEMO_ORIGIN:
+        application = get_application(
+            CONTROLLED_LOCAL_DEMO_APPLICATION_ID,
+            db_path=db_path,
+        )
+        if (
+            application is None
+            or application["url"] != CONTROLLED_LOCAL_DEMO_ORIGIN
+            or application["application_type"] != "CONTROLLED_LOCAL_APPLICATION"
+            or not application["owned_by_platform"]
+            or not application["process_monitoring_permitted"]
+            or not application["automatic_recovery_permitted"]
+        ):
+            raise ValueError(
+                "The local demo must be registered as the controlled SDP E-commerce Demo before browser discovery."
+            )
 
     now = _timestamp()
     with _registration_lock:

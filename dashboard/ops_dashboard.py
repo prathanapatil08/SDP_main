@@ -504,6 +504,23 @@ def _style():
                          BlinkMacSystemFont, "Segoe UI", sans-serif;
         }
         [data-testid="stHeader"] { background: rgba(245,247,251,.9); }
+        button[data-testid="stExpandSidebarButton"],
+        button[data-testid="stBaseButton-headerNoPadding"][aria-controls="stSidebar"] {
+            color: #111827 !important;
+            background: #fff !important;
+            border: 1px solid #94a3b8 !important;
+            opacity: 1 !important;
+        }
+        button[data-testid="stExpandSidebarButton"] [data-testid="stIconMaterial"],
+        button[data-testid="stExpandSidebarButton"] span[color],
+        button[data-testid="stBaseButton-headerNoPadding"][aria-controls="stSidebar"] [data-testid="stIconMaterial"],
+        button[data-testid="stBaseButton-headerNoPadding"][aria-controls="stSidebar"] span[color] {
+            color: #111827 !important;
+        }
+        button[data-testid="stExpandSidebarButton"] [data-testid="stIconMaterial"],
+        button[data-testid="stBaseButton-headerNoPadding"][aria-controls="stSidebar"] [data-testid="stIconMaterial"] {
+            filter: brightness(0) !important;
+        }
         section[data-testid="stSidebar"] {
             width: 252px !important;
             min-width: 252px !important;
@@ -1541,8 +1558,9 @@ def render_browser_discovery(system_metrics):
             value=bool(settings["automatic_monitoring"]),
             help=(
                 "Monitoring makes unauthenticated, rate-limited HTTP(S) "
-                "requests to the origin. Private network targets and redirects "
-                "are blocked for browser-discovered applications."
+                "requests to public origins. Private network targets and "
+                "redirects are blocked; the controlled local e-commerce demo "
+                "is matched to its existing platform-owned registration."
             ),
         )
         if st.form_submit_button("Save discovery preferences"):
@@ -1574,10 +1592,14 @@ def render_browser_discovery(system_metrics):
         )
         st.markdown(
             "After pairing, enable discovery in both places. In the extension "
-            "popup, choose **Scan tabs in this browser profile** and grant the optional tab "
-            "access when Chrome asks. Only HTTP(S) origins and tab counts are "
-            "saved; internal browser pages, local/private hosts, and page "
-            "paths are skipped."
+            "popup, choose **Register local test store** to link the controlled "
+            "SDP e-commerce demo without scanning tabs or requesting tab "
+            "access. **Scan tabs in this browser profile** remains optional "
+            "and requires tab access. Only HTTP(S) origins and tab counts are "
+            "saved. The controlled SDP test store at "
+            "`http://127.0.0.1:5101` is the only local-site exception; other "
+            "local/private hosts, internal browser pages, and page paths are "
+            "skipped."
         )
 
     _section_heading(
