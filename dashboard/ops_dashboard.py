@@ -380,7 +380,7 @@ def _empty(title, detail):
 def _kpi(label, value, detail, icon, accent):
     background, color, _ = accent
     st.markdown(
-        '<div class="kpi-card">'
+        f'<div class="kpi-card" style="background:linear-gradient(120deg,{background},#fff)">'
         f'<div class="kpi-top"><span class="kpi-label">{_escape(label)}</span>'
         f'<span class="kpi-icon" style="background:{background};color:{color}">'
         f"{_escape(icon)}</span></div>"
@@ -504,41 +504,102 @@ def _style():
                          BlinkMacSystemFont, "Segoe UI", sans-serif;
         }
         [data-testid="stHeader"] { background: rgba(245,247,251,.9); }
-        [data-testid="stSidebar"] {
-            background: #fff;
-            border-right: 1px solid var(--line);
+        section[data-testid="stSidebar"] {
+            width: 252px !important;
+            min-width: 252px !important;
+            background: #1d3155;
+            border-right: 1px solid #263d66;
         }
-        [data-testid="stSidebar"] > div:first-child { padding-top: 1.1rem; }
+        section[data-testid="stSidebar"] > div:first-child {
+            padding: 1.1rem .75rem 1rem;
+            background: linear-gradient(180deg,#1d3155,#192b4b);
+        }
         .block-container {
             max-width: 1540px;
-            padding: 1.5rem 2.2rem 4rem;
+            padding: 1rem 1.6rem 3.5rem;
         }
         [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p {
-            color: #64748b;
+            color: #c4d1e5;
         }
-        [data-testid="stRadio"] label { font-weight: 560; }
+        [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] hr {
+            border-color: #3a4e70;
+        }
+        [data-testid="stSidebar"] [data-testid="stRadio"] label {
+            color: #d7e1f0;
+            border-radius: 9px;
+            padding: .48rem .6rem;
+            font-weight: 560;
+            transition: background .15s ease;
+        }
+        [data-testid="stSidebar"] [data-testid="stRadio"] label:hover {
+            background: #2a426b;
+        }
+        [data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) {
+            color: #fff;
+            background: #2e75d4;
+        }
+        [data-testid="stSidebar"] [data-testid="stRadio"] label p {
+            color: inherit !important;
+            font-size: .85rem;
+        }
+        [data-testid="stSidebar"] [data-testid="stCheckbox"] label {
+            color: #d7e1f0;
+        }
+        [data-testid="stTextInputRootElement"] {
+            background: #fff !important;
+            border: 1px solid #e1e7f0 !important;
+            border-radius: 10px !important;
+        }
+        [data-testid="stTextInputField"],
+        [data-testid="stTextInput"] input,
+        [data-testid="stSelectbox"] [role="combobox"] {
+            background: transparent !important;
+            color: var(--ink) !important;
+        }
+        [data-testid="stTextInput"] input::placeholder {
+            color: #8793a5 !important;
+        }
         .brand-lockup {
             display:flex; align-items:center; gap:12px; padding: 8px 8px 18px;
         }
         .brand-mark {
-            width:42px;height:42px;border-radius:14px;display:grid;place-items:center;
-            color:#fff;background:linear-gradient(140deg,#4778e8,#8c5ce8);
-            font-size:21px;font-weight:800;box-shadow:0 8px 18px #6b70d633;
+            width:42px;height:42px;border-radius:50%;display:grid;place-items:center;
+            color:#fff;background:linear-gradient(140deg,#14b8d4,#2563eb);
+            font-size:21px;font-weight:800;box-shadow:0 8px 18px #10244488;
         }
-        .brand-name {font-size:16px;font-weight:800;color:#17243a;letter-spacing:-.03em}
-        .brand-caption {font-size:10px;font-weight:700;color:#8290a4;letter-spacing:.13em}
+        .brand-name {font-size:15px;font-weight:800;color:#fff;letter-spacing:-.03em}
+        .brand-caption {font-size:9px;font-weight:700;color:#aabbd4;letter-spacing:.13em}
         .topline {
             display:flex;align-items:center;justify-content:space-between;
-            margin:0 0 1.1rem;color:#718096;font-size:12px;
+            margin:0 0 .45rem;color:#718096;font-size:12px;
+        }
+        .topbar-meta {
+            min-height: 2.5rem;
+            display:flex;align-items:center;justify-content:flex-end;gap:12px;
+            color:#526176;font-size:12px;
+        }
+        .notification-pill {
+            width:30px;height:30px;border-radius:50%;background:#fff;
+            border:1px solid #e8edf4;display:grid;place-items:center;
+            color:#334155;position:relative;font-size:15px;
+        }
+        .notification-count {
+            position:absolute;right:-4px;top:-5px;min-width:15px;height:15px;
+            border-radius:10px;background:#ef4d5a;color:#fff;font-size:9px;
+            display:grid;place-items:center;padding:0 3px;font-weight:800;
+        }
+        .operator-chip {display:flex;align-items:center;gap:7px;font-weight:650}
+        .operator-avatar {
+            width:28px;height:28px;border-radius:50%;display:grid;place-items:center;
+            background:#2f80ed;color:#fff;font-size:10px;font-weight:800;
         }
         .eyebrow {
             color:#6176bb;font-size:10px;letter-spacing:.14em;font-weight:800;
             text-transform:uppercase;margin-bottom:7px;
         }
         .hero {
-            background:linear-gradient(112deg,#eef4ff 0%,#f6f0ff 53%,#e9faf5 100%);
-            border:1px solid #e3eaf7;border-radius:22px;padding:24px 28px;
-            margin: 0 0 20px;box-shadow:0 10px 24px rgba(32,54,94,.035);
+            background:transparent;border:0;border-radius:0;padding:8px 0 12px;
+            margin:0 0 5px;box-shadow:none;
         }
         .hero-title {font-size:29px;font-weight:800;letter-spacing:-.045em;color:#182842;margin:0}
         .hero-copy {color:#687991;font-size:14px;margin:7px 0 0}
@@ -548,8 +609,9 @@ def _style():
             font-size:11px;font-weight:750;margin-top:14px;
         }
         .kpi-card {
-            background:#fff;border:1px solid #e8edf4;border-radius:17px;
-            padding:17px 18px 15px;min-height:132px;
+            background:linear-gradient(120deg,#fff,#fbfcff);
+            border:1px solid #e8edf4;border-radius:15px;
+            padding:15px 16px 13px;min-height:118px;
             box-shadow:0 5px 16px rgba(30,49,82,.035);
         }
         .kpi-top {display:flex;align-items:center;justify-content:space-between}
@@ -565,6 +627,8 @@ def _style():
             font-size:10px;font-weight:800;letter-spacing:.01em;padding:5px 9px;
             white-space:nowrap;
         }
+        .compact-app-row .status-badge,
+        .activity-row .status-badge {background:#edf4ff;color:#4776b5}
         .empty-state {
             min-height:130px;border:1px dashed #d6deea;border-radius:16px;
             background:#fbfcfe;display:flex;flex-direction:column;align-items:center;
@@ -582,6 +646,22 @@ def _style():
         .app-card-name {font-size:15px;font-weight:780;color:#1a2a42}
         .app-card-id {font-size:10px;color:#8a97a9;margin-top:4px;word-break:break-all}
         .app-card-url {font-size:11px;color:#6b7b91;margin-top:13px;word-break:break-all}
+        .compact-app-list, .activity-list {
+            background:#fff;border:1px solid #e7edf5;border-radius:15px;
+            padding:6px 15px;box-shadow:0 5px 16px rgba(30,49,82,.035);
+        }
+        .compact-app-row, .activity-row {
+            display:flex;align-items:center;justify-content:space-between;gap:12px;
+            padding:10px 0;border-bottom:1px solid #edf1f6;font-size:12px;
+        }
+        .compact-app-row:last-child, .activity-row:last-child {border-bottom:0}
+        .compact-app-name {font-weight:700;color:#25354d}
+        .compact-app-detail {font-size:10px;color:#8491a4;margin-top:2px}
+        .activity-title {font-weight:650;color:#25354d}
+        .activity-detail {font-size:10px;color:#8491a4;margin-top:3px}
+        .health-legend {display:flex;align-items:center;justify-content:space-between;
+            gap:8px;padding:7px 0;color:#43536a;font-size:12px}
+        .health-dot {display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px}
         .soft-note {
             border-left:3px solid #8a67e7;background:#f5f1ff;padding:11px 14px;
             color:#665b7e;border-radius:0 10px 10px 0;font-size:12px;margin:10px 0 16px;
@@ -603,6 +683,7 @@ def _style():
         div[data-testid="stDataFrame"] {border:1px solid #e7edf5;border-radius:13px;overflow:hidden}
         hr {border-color:#e8edf4}
         @media (max-width: 850px) {
+            section[data-testid="stSidebar"] {width: 230px !important;min-width:230px !important}
             .block-container {padding:1rem 1rem 3rem}
             .hero {padding:19px}
             .hero-title {font-size:24px}
@@ -785,32 +866,153 @@ def render_overview(snapshot, system_metrics, include_simulated):
         if item["status"] in ACTIVE_INCIDENT_STATUSES
     ]
     anomalies = _visible(snapshot["anomalies"], include_simulated)
-    healthy_count = sum(item["state"] == "Operational" for item in apps)
+    active_apps = [item for item in apps if item["active"]]
+    healthy_count = sum(item["state"] == "Operational" for item in active_apps)
+    unavailable_count = sum(item["state"] == "Unavailable" for item in active_apps)
+    warning_count = len(active_apps) - healthy_count - unavailable_count
     latest_system = system_metrics.iloc[-1].to_dict() if not system_metrics.empty else {}
 
     _render_hero(
-        "Operations overview",
-        "A live view of service health, system performance, AI signals, and operational risk.",
+        "AIOps Dashboard",
+        "Real-time service health, system performance, and operational risk.",
         "LIVE TELEMETRY" if not system_metrics.empty else "WAITING FOR TELEMETRY",
     )
     columns = st.columns(4)
     cards = (
-        ("Registered applications", str(len(snapshot["applications"])), f"{sum(bool(a['active']) for a in snapshot['applications'])} active in registry", "◈", ACCENTS[0]),
-        ("Operational now", str(healthy_count), "Based on the latest saved health checks", "✓", ACCENTS[1]),
-        ("Open incidents", str(len(active_incidents)), "Open · acknowledged · investigating · monitoring", "!", ACCENTS[2]),
-        ("Anomaly records", str(len(anomalies)), "Stored detector results; no synthetic signals", "✳", ACCENTS[3]),
+        (
+            "System health",
+            f"{healthy_count / len(active_apps) * 100:.1f}%" if active_apps else "—",
+            f"{healthy_count} of {len(active_apps)} active apps operational",
+            "✓",
+            ACCENTS[1],
+        ),
+        ("Monitored apps", str(len(active_apps)), "Active services in the registry", "▣", ACCENTS[0]),
+        ("Active incidents", str(len(active_incidents)), "Open · acknowledged · investigating · monitoring", "!", ACCENTS[2]),
+        ("Anomaly records", str(len(anomalies)), "Saved detector results", "✳", ACCENTS[3]),
     )
     for column, card in zip(columns, cards):
         with column:
             _kpi(*card)
 
-    st.markdown("")
-    _section_heading("System pulse", "Host metrics collected by the existing local monitor.")
+    left, right = st.columns([1.7, 1])
+    with left:
+        with st.container(border=True):
+            _section_heading("System performance overview", "CPU, memory, and disk from actual monitor samples.")
+            _time_series_chart(
+                system_metrics.tail(180),
+                ["cpu_usage", "memory_usage", "disk_usage"],
+                {
+                    "cpu_usage": "#3285ff",
+                    "memory_usage": "#9659e8",
+                    "disk_usage": "#20b879",
+                },
+                height=245,
+                y_title="Utilization (%)",
+            )
+    with right:
+        with st.container(border=True):
+            _section_heading("Application health", "Latest saved signal for active applications.")
+            if active_apps:
+                health_frame = pd.DataFrame(
+                    [
+                        {"state": "Healthy", "count": healthy_count},
+                        {"state": "Warning", "count": warning_count},
+                        {"state": "Critical", "count": unavailable_count},
+                    ]
+                )
+                donut = (
+                    alt.Chart(health_frame)
+                    .mark_arc(innerRadius=53, outerRadius=82)
+                    .encode(
+                        theta=alt.Theta("count:Q", stack=True),
+                        color=alt.Color(
+                            "state:N",
+                            scale=alt.Scale(
+                                domain=["Healthy", "Warning", "Critical"],
+                                range=["#22b879", "#ff9d1c", "#ef4d5a"],
+                            ),
+                            legend=None,
+                        ),
+                        tooltip=["state:N", "count:Q"],
+                    )
+                    .properties(height=190)
+                    .configure_view(stroke=None)
+                    .configure(background="transparent")
+                )
+                donut_col, legend_col = st.columns([1.15, 1])
+                with donut_col:
+                    st.altair_chart(donut, use_container_width=True)
+                with legend_col:
+                    health_percent = healthy_count / len(active_apps) * 100
+                    st.markdown(
+                        f'<div style="text-align:center;font-size:23px;font-weight:800;'
+                        f'color:#1b2b43;margin:.4rem 0 1rem">{health_percent:.0f}%'
+                        '<div style="font-size:11px;font-weight:600">Healthy</div></div>',
+                        unsafe_allow_html=True,
+                    )
+                    for label, count, color in (
+                        ("Healthy", healthy_count, "#22b879"),
+                        ("Warning", warning_count, "#ff9d1c"),
+                        ("Critical", unavailable_count, "#ef4d5a"),
+                    ):
+                        st.markdown(
+                            f'<div class="health-legend"><span><i class="health-dot" '
+                            f'style="background:{color}"></i>{label}</span><b>{count}</b></div>',
+                            unsafe_allow_html=True,
+                        )
+            else:
+                _empty("No active applications", "Activate a registered service to see its health here.")
+
+    app_col, incident_col = st.columns([1.15, 1])
+    with app_col:
+        with st.container(border=True):
+            _section_heading("Applications", "Current state and latest response time.")
+            if apps:
+                rows = []
+                for app in apps[:5]:
+                    response_time = _metric_text(app["payload"].get("response_time_ms"), " ms")
+                    rows.append(
+                        '<div class="compact-app-row"><div>'
+                        f'<div class="compact-app-name">{_escape(app["name"])}</div>'
+                        f'<div class="compact-app-detail">{_escape(response_time)}</div></div>'
+                        f'<span class="status-badge">{_escape(app["state"])}</span></div>'
+                    )
+                st.markdown(
+                    f'<div class="compact-app-list">{"".join(rows)}</div>',
+                    unsafe_allow_html=True,
+                )
+            else:
+                _empty("No applications registered", "Register an application to begin displaying telemetry.")
+    with incident_col:
+        with st.container(border=True):
+            _section_heading("Recent activity", "Most recently updated active incidents.")
+            if active_incidents:
+                rows = []
+                for incident in active_incidents[:4]:
+                    app_name = _app_names(snapshot).get(
+                        incident["application_id"],
+                        incident["application_id"] or "Legacy",
+                    )
+                    rows.append(
+                        '<div class="activity-row"><div>'
+                        f'<div class="activity-title">{_escape(incident["title"])}</div>'
+                        f'<div class="activity-detail">{_escape(app_name)} · '
+                        f'{_escape(_time_label(incident["updated_at"]))}</div></div>'
+                        f'<span class="status-badge">{_escape(incident["severity"])}</span></div>'
+                    )
+                st.markdown(
+                    f'<div class="activity-list">{"".join(rows)}</div>',
+                    unsafe_allow_html=True,
+                )
+            else:
+                _empty("No active incidents", "Resolved and closed incidents remain available in Incident Management.")
+
+    _section_heading("System pulse", "Current host metrics from the local monitor.")
     metric_cols = st.columns(4)
     system_cards = (
-        ("CPU utilization", _metric_text(latest_system.get("cpu_usage"), "%"), "Current host sample", "▦", ACCENTS[0]),
-        ("Memory utilization", _metric_text(latest_system.get("memory_usage"), "%"), "Current host sample", "▤", ACCENTS[3]),
-        ("Disk utilization", _metric_text(latest_system.get("disk_usage"), "%"), "Current host sample", "◫", ACCENTS[2]),
+        ("CPU utilization", _metric_text(latest_system.get("cpu_usage"), "%"), "Latest host sample", "▦", ACCENTS[0]),
+        ("Memory utilization", _metric_text(latest_system.get("memory_usage"), "%"), "Latest host sample", "▤", ACCENTS[3]),
+        ("Disk utilization", _metric_text(latest_system.get("disk_usage"), "%"), "Latest host sample", "◫", ACCENTS[2]),
         ("API response time", _metric_text(latest_system.get("response_time_ms"), " ms"), "Latest measured request", "↗", ACCENTS[1]),
     )
     for column, card in zip(metric_cols, system_cards):
@@ -843,7 +1045,7 @@ def render_overview(snapshot, system_metrics, include_simulated):
         st.caption(browser_metrics["warning"])
 
     _section_heading(
-        "Browser Page Metrics",
+        "Browser page metrics",
         "Latest reading per authorized browser tab. JavaScript heap is not total tab RAM, and long-task duration is not CPU usage.",
     )
     page_metric_rows = _browser_page_metric_rows(snapshot)
@@ -869,10 +1071,7 @@ def render_overview(snapshot, system_metrics, include_simulated):
             ),
             key="browser_page_metrics_origin",
         )
-        visible_page_metrics = _browser_page_metric_rows(
-            snapshot,
-            selected_origin,
-        )
+        visible_page_metrics = _browser_page_metric_rows(snapshot, selected_origin)
         _table(
             pd.DataFrame([
                 {key: value for key, value in row.items() if not key.startswith("_")}
@@ -886,29 +1085,6 @@ def render_overview(snapshot, system_metrics, include_simulated):
             "No browser page measurements",
             "Authorize monitored websites in the browser-extension popup to begin collecting page-level readings.",
         )
-
-    left, right = st.columns([1.55, 1])
-    with left:
-        _section_heading("Host performance", "CPU, memory, and disk from actual monitor samples.")
-        _time_series_chart(
-            system_metrics.tail(180),
-            ["cpu_usage", "memory_usage", "disk_usage"],
-            {
-                "cpu_usage": "#4778e8",
-                "memory_usage": "#8158d8",
-                "disk_usage": "#159b91",
-            },
-            height=285,
-            y_title="Utilization (%)",
-        )
-    with right:
-        _section_heading("Application health", "Latest saved signal per registered application.")
-        if apps:
-            for app in apps[:5]:
-                _render_app_card(app, app["latest"])
-                st.markdown("")
-        else:
-            _empty("No applications registered", "Register an application to begin displaying telemetry.")
 
     _section_heading("Local demo services", "Each service is shown separately; missing registrations stay visibly empty.")
     demo_cols = st.columns(2)
@@ -929,26 +1105,6 @@ def render_overview(snapshot, system_metrics, include_simulated):
                     'No metrics are inferred or displayed as zero.</div></div>',
                     unsafe_allow_html=True,
                 )
-
-    _section_heading("Incident watch", "Most recently updated active incidents.")
-    if active_incidents:
-        incident_frame = pd.DataFrame(
-            [
-                {
-                    "Incident": row["incident_id"],
-                    "Application": _app_names(snapshot).get(row["application_id"], row["application_id"] or "Legacy"),
-                    "Title": row["title"],
-                    "Severity": row["severity"],
-                    "Status": row["status"],
-                    "Updated": _time_label(row["updated_at"]),
-                }
-                for row in active_incidents[:8]
-            ]
-        )
-        _table(incident_frame)
-    else:
-        _empty("No active incidents", "Resolved and closed incidents remain available in Incident Management.")
-
 
 def render_registry(snapshot, include_simulated):
     _render_hero(
@@ -2377,14 +2533,6 @@ def run_dashboard():
     st.sidebar.caption("Source: project SQLite database and local monitor")
 
     st_autorefresh(interval=REFRESH_INTERVAL_MS, key="ops_dashboard_refresh")
-    st.markdown(
-        '<div class="topline"><span>SDP / Intelligent AIOps Platform</span>'
-        f'<span>{_escape(datetime.now().astimezone().strftime("%a, %b %d · %H:%M:%S"))} · '
-        "LOCAL ENVIRONMENT</span></div>",
-        unsafe_allow_html=True,
-    )
-    st.title(selected_page)
-
     try:
         snapshot = load_snapshot()
     except (OSError, sqlite3.Error, RuntimeError) as error:
@@ -2400,6 +2548,54 @@ def run_dashboard():
         )
     if include_simulated:
         st.info("Simulated telemetry and incidents are included and labeled in operational views.")
+
+    active_incidents = [
+        incident
+        for incident in _visible(snapshot["incidents"], include_simulated)
+        if incident["status"] in ACTIVE_INCIDENT_STATUSES
+    ]
+    search_col, meta_col = st.columns([6, 3])
+    with search_col:
+        search_query = st.text_input(
+            "Search applications and services",
+            placeholder="Search applications, services...",
+            label_visibility="collapsed",
+            key="dashboard_global_search",
+        )
+    with meta_col:
+        st.markdown(
+            '<div class="topbar-meta">'
+            f'<span class="notification-pill">♧<i class="notification-count">'
+            f'{len(active_incidents)}</i></span>'
+            f'<span class="operator-chip"><i class="operator-avatar">SD</i>Local operator</span>'
+            '</div>',
+            unsafe_allow_html=True,
+        )
+
+    if search_query.strip():
+        query = search_query.strip().casefold()
+        matching_apps = [
+            app
+            for app in _application_rows(snapshot, include_simulated)
+            if query in str(app.get("name") or "").casefold()
+            or query in str(app.get("application_id") or "").casefold()
+            or query in str(app.get("url") or "").casefold()
+        ]
+        if matching_apps:
+            results = " · ".join(
+                f'{_escape(app["name"])} — {_escape(app["state"])}'
+                for app in matching_apps[:5]
+            )
+            st.markdown(
+                f'<div class="soft-note"><strong>{len(matching_apps)} matching service(s):</strong> '
+                f'{results}</div>',
+                unsafe_allow_html=True,
+            )
+        else:
+            st.info(f"No registered services match “{search_query.strip()}”.")
+
+    if selected_page != "Overview Dashboard":
+        st.title(selected_page)
 
     page_renderers = {
         "Overview Dashboard": lambda: render_overview(snapshot, system_metrics, include_simulated),

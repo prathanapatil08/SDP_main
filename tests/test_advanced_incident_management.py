@@ -1,4 +1,3 @@
-.\.venv\Scripts\python.exe app\main.py
 import json
 import sqlite3
 import tempfile

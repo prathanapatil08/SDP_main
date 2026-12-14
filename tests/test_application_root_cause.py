@@ -1,4 +1,3 @@
-.\.venv\Scripts\python.exe app\monitor.py
 import json
 import tempfile
 import unittest
