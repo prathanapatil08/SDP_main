@@ -1916,7 +1916,7 @@ def render_anomalies(snapshot, include_simulated):
     models = snapshot["models"]
     _render_hero(
         "AI anomaly detection",
-        "Stored Isolation Forest results, evidence, and per-application model readiness.",
+        "Application failure evidence, model scores, and per-application readiness.",
         "REAL + SIMULATED" if include_simulated else "REAL TELEMETRY VIEW",
     )
     model_cols = st.columns(min(4, max(1, len(models))))
@@ -1940,13 +1940,17 @@ def render_anomalies(snapshot, include_simulated):
         kpis,
         (
             ("Stored results", str(len(anomalies)), "Visible detector outputs", "▤", ACCENTS[0]),
-            ("Anomalies", str(anomaly_count), "Classified by the saved model/evidence", "✳", ACCENTS[2]),
+            ("Anomalies", str(anomaly_count), "With application failure evidence", "✳", ACCENTS[2]),
             ("Normal readings", str(normal_count), "Explicit normal classifications", "✓", ACCENTS[1]),
         ),
     ):
         with col:
             _kpi(*card)
     st.markdown("")
+    st.info(
+        "New anomaly classifications require application failure evidence. "
+        "Previously saved classifications remain unchanged as history."
+    )
     _section_heading("Detection evidence", "Reasons and severity are taken directly from each saved result.")
     if not anomalies:
         _empty("No anomaly results stored", "No anomaly detections are available for the selected telemetry view.")

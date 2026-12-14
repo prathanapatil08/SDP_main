@@ -66,7 +66,13 @@ monitoring explicitly permitted and a verifiable process identity.
 After 100 usable readings are available, anomaly detection trains and stores a
 separate Isolation Forest model per application in SQLite. Models are reused
 and retrained after the configured number of additional samples; per-reading
-results and explanations are stored in `anomaly_results`. The legacy
+results and explanations are stored in `anomaly_results`. Model outliers alone
+do not create anomalies: a new anomaly also requires application failure
+evidence, such as an unavailable service, a connection/timeout failure, an HTTP
+5xx response, severe response latency (at least 1000 ms), or critical
+application-process CPU/memory usage (at least 95%). Model scores remain
+available for diagnostics. Existing saved classifications are retained as
+history and are not rewritten. The legacy
 `metrics.csv` detector remains available when running `ml/detect_anomalies.py`.
 The anomaly timeline shows predictions from the latest 60 telemetry readings;
 older predictions and incidents remain available in their history views. Run
@@ -88,6 +94,24 @@ incidents by default; callers can change the threshold through
 and problem category update the ongoing incident, while resolved or closed
 incidents do not absorb later occurrences. Incident severity changes and
 lifecycle transitions are retained in the SQLite event timeline.
+
+### Test application anomaly detection
+
+With the backend, monitor, and dashboard running, start and register the
+loopback-only anomaly test site:
+
+```powershell
+.\.venv\Scripts\python.exe -c "from testing_website.demo_app import ANOMALY_TEST_APPLICATION_ID, get_demo_application_manager; get_demo_application_manager().ensure_application(ANOMALY_TEST_APPLICATION_ID)"
+```
+
+Open `http://127.0.0.1:5101`, click **Prepare detector baseline**, then click
+**Inject HTTP 500 for 15 seconds**. The baseline button collects enough real
+healthy `/health` checks for the per-application model to train. The site then
+records a real failing health check, runs the detector, and shows its result.
+The injected fault affects only this local demo and clears itself after
+15 seconds (or click **Clear fault now**). In the dashboard, open **AI Anomaly
+Detection** and select **SDP E-commerce Demo** to see the saved finding. Keep
+`app/monitor.py` running for continuous monitoring.
 
 Keep `app/monitor.py` running for legacy Flask monitoring and recovery. When no
 per-application recovery policy is configured, its existing guarded recovery

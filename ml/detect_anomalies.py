@@ -276,14 +276,47 @@ def _responsible_metrics(payload, feature_values, bounds):
             if label not in responsible:
                 responsible.append(label)
 
-    if payload.get("availability") is False and "Availability" not in responsible:
-        responsible.append("Availability")
-    if payload.get("request_success") is False and "Request success" not in responsible:
-        responsible.append("Request success")
-    if _numeric(payload.get("http_status_code")) >= 500:
-        if "HTTP status" not in responsible:
-            responsible.append("HTTP status")
     return responsible
+
+
+def _application_failure_metrics(payload):
+    evidence = []
+
+    def add(label):
+        if label not in evidence:
+            evidence.append(label)
+
+    if payload.get("availability") is False:
+        add("Availability")
+    if payload.get("connection_error") is True:
+        add("Connection error")
+    if payload.get("timeout_error") is True:
+        add("Request timeout")
+
+    status_code = _numeric(payload.get("http_status_code"))
+    if status_code >= 500:
+        add("HTTP status")
+    elif (
+        math.isnan(status_code)
+        and payload.get("request_success") is False
+    ):
+        add("Request failure")
+
+    process_status = payload.get("process_status")
+    if str(process_status).casefold() in {"stopped", "zombie", "dead"}:
+        add("Process status")
+
+    if _numeric(payload.get("response_time_ms")) >= 1000:
+        add("Response time")
+    cpu_usage = _numeric(payload.get("cpu_usage"))
+    if math.isnan(cpu_usage):
+        cpu_usage = _numeric(payload.get("process_cpu_percent"))
+    if cpu_usage >= 95:
+        add("Process CPU usage")
+    if _numeric(payload.get("memory_usage")) >= 95:
+        add("Process memory usage")
+
+    return evidence
 
 
 class ApplicationAnomalyDetector:
@@ -502,25 +535,32 @@ class ApplicationAnomalyDetector:
                     feature: frame.loc[timestamp, feature]
                     for feature in features
                 }
-                responsible = _responsible_metrics(payload, values, bounds)
-                is_anomaly = model_flagged or bool(responsible)
+                model_responsible = _responsible_metrics(
+                    payload,
+                    values,
+                    bounds,
+                )
+                responsible = _application_failure_metrics(payload)
+                is_anomaly = bool(responsible)
                 severity = _result_severity(score, payload, is_anomaly)
-                if model_flagged:
+                if responsible:
                     explanation = (
-                        "Isolation Forest identified an unusual multivariate reading"
+                        "Application failure evidence detected: "
+                        f"{', '.join(responsible)}."
                     )
-                elif responsible:
+                    if model_flagged or model_responsible:
+                        explanation += (
+                            " The learned baseline also flagged unusual telemetry."
+                        )
+                elif model_flagged or model_responsible:
                     explanation = (
-                        "One or more metrics exceeded this application's "
-                        "learned baseline."
+                        "The model flagged unusual telemetry, but no application "
+                        "failure evidence was present; classified as normal."
                     )
                 else:
                     explanation = (
-                        "Reading is within the application-specific model's "
-                        "normal range."
+                        "No application failure evidence was present."
                     )
-                if is_anomaly and responsible:
-                    explanation += f" Supporting metrics: {', '.join(responsible)}."
                 is_simulated = bool(
                     payload.get("is_simulated")
                     or frame.loc[timestamp, "is_simulated"]
@@ -535,6 +575,8 @@ class ApplicationAnomalyDetector:
                     "anomaly_strength": max(0.0, -float(score)),
                     "severity": severity,
                     "metrics_responsible": responsible,
+                    "model_flagged": model_flagged,
+                    "model_metrics_responsible": model_responsible,
                     "explanation": explanation,
                     "model": {
                         "algorithm": model_record["algorithm"],

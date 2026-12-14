@@ -50,6 +50,66 @@ class ControlledSimulationTests(unittest.TestCase):
             db_path=self.db_path,
         )
 
+    def test_anomaly_test_site_exposes_controls_only_to_loopback(self):
+        client = create_demo_app("ecommerce").test_client()
+
+        page = client.get("/")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn(b"SDP Anomaly Test Site", page.data)
+        self.assertIn(b"Prepare detector baseline", page.data)
+        self.assertIn(b"Inject HTTP 500 for 15 seconds", page.data)
+
+        remote_status = client.get(
+            "/__test__/status",
+            environ_base={"REMOTE_ADDR": "192.0.2.10"},
+        )
+        self.assertEqual(remote_status.status_code, 403)
+
+    def test_test_site_runs_detector_on_the_injected_health_check(self):
+        app = create_demo_app("ecommerce")
+        app.config["SIMULATION_STATE"].apply(
+            "http_errors",
+            {"duration_seconds": 10, "endpoint": "/health"},
+        )
+        timestamp = "2026-12-01T00:00:00+00:00"
+        reading = {
+            "timestamp": timestamp,
+            "request_success": False,
+            "http_status_code": 500,
+        }
+        scored_result = {
+            **reading,
+            "prediction": "Anomaly",
+            "severity": "Medium",
+            "explanation": "HTTP status exceeded the learned baseline.",
+        }
+        detector = Mock()
+        detector.model_info.return_value = {"model_version": 1}
+
+        with (
+            patch(
+                "app.multi_app_monitor.monitor_application_once",
+                return_value=reading,
+            ),
+            patch(
+                "ml.detect_anomalies.analyze_application",
+                return_value={
+                    "status": "analyzed",
+                    "results": [scored_result],
+                },
+            ),
+            patch(
+                "ml.detect_anomalies.get_default_detector",
+                return_value=detector,
+            ),
+        ):
+            response = app.test_client().post("/__test__/detect")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.get_json()["detected"])
+        self.assertEqual(response.get_json()["http_status_code"], 500)
+        self.assertEqual(response.get_json()["severity"], "Medium")
+
     def test_demo_routes_and_fault_effects_are_controlled(self):
         app = create_demo_app("ecommerce")
         state = app.config["SIMULATION_STATE"]

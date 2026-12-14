@@ -6,6 +6,7 @@ import sqlite3
 import subprocess
 import threading
 import time
+from contextlib import closing
 from pathlib import Path
 from urllib.error import URLError
 from urllib.request import urlopen
@@ -18,7 +19,7 @@ if str(BASE_DIR) not in os.sys.path:
     os.sys.path.insert(0, str(BASE_DIR))
 
 from app.application_registry import get_application, register_application, update_application
-from app.database import get_database_path, initialize_database
+from app.database import connect, get_database_path, initialize_database
 from app.multi_app_monitor import find_owned_process
 
 
@@ -59,6 +60,120 @@ DEMO_APPLICATIONS = {
 }
 DEMO_SCRIPT = Path(__file__).resolve()
 DEMO_RUNTIME_ROOT = BASE_DIR / "data" / "demo_services"
+ANOMALY_TEST_APPLICATION_ID = "APP-SDP-DEMO-ECOMMERCE"
+
+ANOMALY_TEST_SITE = """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SDP Anomaly Test Site</title>
+  <style>
+    :root { color-scheme: light; font-family: Inter, Segoe UI, sans-serif; color: #17243a; background: #f3f6fb; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 36px 18px; }
+    main { max-width: 760px; margin: auto; }
+    header, section { background: #fff; border: 1px solid #e3e9f2; border-radius: 16px; padding: 22px; margin-bottom: 16px; box-shadow: 0 8px 26px #1c31500a; }
+    h1 { margin: 0 0 8px; font-size: 25px; }
+    h2 { margin: 0 0 8px; font-size: 17px; }
+    p { color: #627189; line-height: 1.55; }
+    .tag { display: inline-block; border-radius: 20px; padding: 5px 10px; background: #e8f7ef; color: #16834b; font-size: 12px; font-weight: 700; }
+    .buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+    button { border: 0; border-radius: 9px; padding: 11px 14px; cursor: pointer; color: #fff; background: #2874d0; font-weight: 700; }
+    button.danger { background: #dc4651; }
+    button.neutral { background: #e9eef6; color: #273951; }
+    button:disabled { opacity: .6; cursor: wait; }
+    #result { white-space: pre-wrap; min-height: 44px; margin-top: 14px; padding: 12px; border-radius: 9px; background: #f5f7fb; color: #34445a; font: 13px/1.5 Consolas, monospace; }
+    code { background: #eef2f8; padding: 2px 5px; border-radius: 4px; }
+    .warning { border-left: 4px solid #f39b2f; padding-left: 12px; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <span class="tag">LOCAL TEST SERVICE · PORT 5101</span>
+    <h1>SDP Anomaly Test Site</h1>
+    <p>This controlled e-commerce demo is registered with the SDP monitor. Use it to train the detector, inject a temporary fault, and watch the dashboard.</p>
+    <p class="warning"><strong>Safe test:</strong> faults affect only this local demo's <code>/health</code> endpoint and expire automatically. They do not affect external services.</p>
+    <div class="buttons">
+      <button id="baseline" onclick="prepareBaseline()">Prepare detector baseline</button>
+      <button id="inject" class="danger" onclick="injectHttpError()" disabled>Inject HTTP 500 for 15 seconds</button>
+      <button id="clear" class="neutral" onclick="clearFault()" disabled>Clear fault now</button>
+      <button id="health" class="neutral" onclick="checkHealth()">Check health</button>
+    </div>
+    <div id="result" role="status" aria-live="polite">Ready. Prepare the detector baseline before injecting a fault.</div>
+  </header>
+  <section>
+    <h2>How to verify detection</h2>
+    <p>1. Click <strong>Prepare detector baseline</strong>. It records up to 100 real, healthy local checks so the application-specific model can train.</p>
+    <p>2. Click <strong>Inject HTTP 500</strong>. The site immediately records a real health check and runs the trained detector; the fault affects only <code>/health</code> and self-clears after 15 seconds.</p>
+    <p>3. Open the SDP dashboard at <code>http://127.0.0.1:8501</code> and choose <strong>AI Anomaly Detection</strong>. Find <strong>SDP E-commerce Demo</strong>. Refresh may take up to 15 seconds.</p>
+    <p>For cleanup, click <strong>Clear fault now</strong>. The detector needs enough healthy baseline samples first; without them it reports insufficient data instead of claiming an anomaly.</p>
+  </section>
+</main>
+<script>
+const resultBox = document.getElementById("result");
+async function requestJson(url, options = {}) {
+  const response = await fetch(url, { ...options, headers: { "Content-Type": "application/json", ...(options.headers || {}) } });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || `Request failed with HTTP ${response.status}`);
+  return data;
+}
+async function runAction(buttonId, action) {
+  const button = document.getElementById(buttonId);
+  button.disabled = true;
+  try {
+    resultBox.textContent = JSON.stringify(await action(), null, 2);
+  } catch (error) {
+    resultBox.textContent = `Error: ${error.message}`;
+  } finally {
+    await refreshStatus();
+  }
+}
+async function refreshStatus(showMessage = false) {
+  try {
+    const status = await requestJson("/__test__/status");
+    const active = Object.keys(status.active_faults).length > 0;
+    document.getElementById("inject").disabled = !status.model_ready || active;
+    document.getElementById("clear").disabled = !active;
+    document.getElementById("baseline").disabled = active;
+    if (showMessage) {
+      resultBox.textContent = status.model_ready
+        ? `Detector ready: ${status.samples_available} healthy baseline samples.`
+        : `Baseline needed: ${status.samples_available}/${status.minimum_samples} real samples.`;
+    }
+  } catch (error) {
+    document.getElementById("inject").disabled = true;
+    if (showMessage) resultBox.textContent = `Status unavailable: ${error.message}`;
+  }
+}
+function prepareBaseline() {
+  runAction("baseline", () => requestJson("/__test__/baseline", { method: "POST" }));
+}
+function injectHttpError() {
+  runAction("inject", async () => {
+    const fault = await requestJson("/__simulation__/faults", {
+      method: "POST",
+      body: JSON.stringify({ scenario: "http_errors", configuration: { duration_seconds: 15, endpoint: "/health" } })
+    });
+    const detection = await requestJson("/__test__/detect", { method: "POST" });
+    return { fault, detection };
+  });
+}
+function clearFault() {
+  runAction("clear", () => requestJson("/__simulation__/faults", { method: "DELETE" }));
+}
+function checkHealth() {
+  runAction("health", async () => {
+    const response = await fetch("/health");
+    return { http_status: response.status, ...(await response.json()) };
+  });
+}
+refreshStatus(true);
+setInterval(() => refreshStatus(), 3000);
+</script>
+</body>
+</html>"""
 
 
 def _is_loopback_request():
@@ -342,6 +457,8 @@ def create_demo_app(service):
 
     @app.before_request
     def apply_simulated_effects():
+        if request.path.startswith("/__test__/") and not _is_loopback_request():
+            return jsonify({"error": "Test controls are loopback-only."}), 403
         if request.path.startswith("/__simulation__/"):
             if not _is_loopback_request():
                 return jsonify({"error": "Simulation controls are loopback-only."}), 403
@@ -357,6 +474,153 @@ def create_demo_app(service):
         if effects.get("delays"):
             time.sleep(sum(effects["delays"]))
         return None
+
+    if service == "ecommerce":
+        @app.get("/")
+        def anomaly_test_site():
+            return app.response_class(ANOMALY_TEST_SITE, mimetype="text/html")
+
+        @app.get("/__test__/status")
+        def anomaly_test_status():
+            from ml.detect_anomalies import AnomalyModelConfig, get_default_detector
+
+            application_id = ANOMALY_TEST_APPLICATION_ID
+            with closing(connect()) as connection:
+                row = connection.execute(
+                    """
+                    SELECT COUNT(*) AS sample_count
+                    FROM application_telemetry
+                    WHERE application_id = ? AND is_simulated = 0
+                    """,
+                    (application_id,),
+                ).fetchone()
+            model = get_default_detector().model_info(application_id)
+            return jsonify({
+                "application_id": application_id,
+                "samples_available": int(row["sample_count"]),
+                "minimum_samples": AnomalyModelConfig().min_samples,
+                "model_ready": model is not None,
+                "active_faults": faults.active_faults(),
+            })
+
+        @app.post("/__test__/detect")
+        def detect_test_fault():
+            active_faults = faults.active_faults()
+            if not active_faults:
+                return jsonify({"error": "Inject a test fault before requesting detection."}), 409
+
+            from app.multi_app_monitor import monitor_application_once
+            from ml.detect_anomalies import analyze_application, get_default_detector
+
+            application_id = ANOMALY_TEST_APPLICATION_ID
+            detector = get_default_detector()
+            if detector.model_info(application_id) is None:
+                return jsonify({"error": "Prepare the healthy detector baseline first."}), 409
+
+            reading = monitor_application_once(
+                application_id,
+                request_timeout=3,
+            )
+            if not reading:
+                return jsonify({"error": "The local test service is not active."}), 503
+
+            detection = analyze_application(application_id)
+            result = next(
+                (
+                    item
+                    for item in detection.get("results", [])
+                    if item.get("timestamp") == reading.get("timestamp")
+                ),
+                None,
+            )
+            if result is None:
+                with closing(connect()) as connection:
+                    row = connection.execute(
+                        """
+                        SELECT prediction, status, data_json
+                        FROM anomaly_results
+                        WHERE application_id = ? AND timestamp = ?
+                        """,
+                        (application_id, reading["timestamp"]),
+                    ).fetchone()
+                if row:
+                    import json
+
+                    result = {
+                        **json.loads(row["data_json"]),
+                        "prediction": row["prediction"],
+                        "severity": row["status"],
+                    }
+            if result is None:
+                return jsonify({
+                    "error": "The detector did not score the latest health check.",
+                    "detection_status": detection.get("status"),
+                }), 503
+            return jsonify({
+                "status": "detected" if result["prediction"] == "Anomaly" else "normal",
+                "detected": result["prediction"] == "Anomaly",
+                "timestamp": result["timestamp"],
+                "http_status_code": result.get("http_status_code"),
+                "prediction": result["prediction"],
+                "severity": result["severity"],
+                "explanation": result.get("explanation"),
+            })
+
+        @app.post("/__test__/baseline")
+        def prepare_anomaly_baseline():
+            if faults.active_faults():
+                return jsonify({"error": "Clear the active fault before preparing a baseline."}), 409
+
+            from app.multi_app_monitor import monitor_application_once
+            from ml.detect_anomalies import (
+                AnomalyModelConfig,
+                analyze_application,
+                get_default_detector,
+            )
+
+            application_id = ANOMALY_TEST_APPLICATION_ID
+            minimum_samples = AnomalyModelConfig().min_samples
+            with closing(connect()) as connection:
+                row = connection.execute(
+                    """
+                    SELECT COUNT(*) AS sample_count
+                    FROM application_telemetry
+                    WHERE application_id = ? AND is_simulated = 0
+                    """,
+                    (application_id,),
+                ).fetchone()
+            sample_count = int(row["sample_count"])
+            samples_to_collect = max(0, minimum_samples - sample_count)
+
+            for sample_index in range(samples_to_collect):
+                reading = monitor_application_once(
+                    application_id,
+                    request_timeout=3,
+                )
+                if not reading or reading.get("request_success") is not True:
+                    return jsonify({
+                        "error": "A healthy baseline check failed; no fault was injected.",
+                        "samples_collected": sample_index + 1,
+                    }), 503
+
+            detection = analyze_application(application_id)
+            model = get_default_detector().model_info(application_id)
+            if model is None:
+                return jsonify({
+                    "error": "The detector has not trained yet.",
+                    "detection_status": detection.get("status"),
+                    "samples_available": detection.get("available_sample_count", sample_count),
+                    "minimum_samples": minimum_samples,
+                }), 503
+            return jsonify({
+                "status": "ready",
+                "application_id": application_id,
+                "samples_available": detection.get("available_sample_count", sample_count),
+                "minimum_samples": minimum_samples,
+                "model_version": model["model_version"],
+                "detection_status": detection["status"],
+                "message": "Healthy baseline prepared. You can now inject the temporary HTTP 500 fault.",
+            })
 
     @app.get("/health")
     def health():

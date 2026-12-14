@@ -4,6 +4,7 @@ import unittest
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 from sklearn.ensemble import IsolationForest
 
@@ -45,6 +46,7 @@ class ApplicationAnomalyDetectionTests(unittest.TestCase):
         cpu_usage=None,
         memory_usage=None,
         start_index=0,
+        reading_overrides=None,
     ):
         base_time = datetime(2026, 1, 1, tzinfo=timezone.utc)
         with closing(connect(self.database)) as connection, connection:
@@ -70,6 +72,7 @@ class ApplicationAnomalyDetectionTests(unittest.TestCase):
                     "error_details": None,
                     "is_simulated": False,
                 }
+                payload.update(reading_overrides or {})
                 connection.execute(
                     """
                     INSERT INTO application_telemetry (
@@ -159,6 +162,72 @@ class ApplicationAnomalyDetectionTests(unittest.TestCase):
         history = get_anomaly_history(application_id, db_path=self.database)
         self.assertEqual(history[0]["prediction"], "Normal")
         self.assertEqual(history[0]["details"]["model"]["algorithm"], "IsolationForest")
+
+    def test_model_outlier_without_application_failure_stays_normal(self):
+        application_id = self.application_a["application_id"]
+        self.insert_readings(
+            application_id,
+            100,
+            reading_overrides={"process_status": "sleeping"},
+        )
+
+        with patch.object(IsolationForest, "predict", return_value=[-1] * 100):
+            result = self.detector().analyze_application(application_id)
+
+        self.assertEqual(result["anomaly_count"], 0)
+        self.assertTrue(all(item["model_flagged"] for item in result["results"]))
+        self.assertTrue(
+            all(item["prediction"] == "Normal" for item in result["results"])
+        )
+        self.assertTrue(
+            all(not item["metrics_responsible"] for item in result["results"])
+        )
+
+    def test_http_server_failure_is_detected(self):
+        application_id = self.application_a["application_id"]
+        self.insert_readings(application_id, 100)
+        detector = self.detector()
+        detector.analyze_application(application_id)
+        self.insert_readings(
+            application_id,
+            1,
+            start_index=100,
+            reading_overrides={
+                "availability": True,
+                "http_status_code": 500,
+                "request_success": False,
+                "consecutive_failure_count": 1,
+            },
+        )
+
+        result = detector.analyze_application(application_id)
+
+        self.assertEqual(result["anomaly_count"], 1)
+        self.assertEqual(result["anomalies"][0]["prediction"], "Anomaly")
+        self.assertIn("HTTP status", result["anomalies"][0]["metrics_responsible"])
+
+    def test_client_error_is_not_classified_as_application_anomaly(self):
+        application_id = self.application_a["application_id"]
+        self.insert_readings(application_id, 100)
+        detector = self.detector()
+        detector.analyze_application(application_id)
+        self.insert_readings(
+            application_id,
+            1,
+            start_index=100,
+            reading_overrides={
+                "availability": True,
+                "http_status_code": 404,
+                "request_success": False,
+                "consecutive_failure_count": 1,
+            },
+        )
+
+        result = detector.analyze_application(application_id)
+
+        self.assertEqual(result["anomaly_count"], 0)
+        self.assertEqual(result["results"][0]["prediction"], "Normal")
+        self.assertEqual(result["results"][0]["severity"], "Normal")
 
     def test_unusual_response_time_is_detected_with_noncritical_severity(self):
         application_id = self.application_a["application_id"]
